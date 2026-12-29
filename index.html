@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Калькулятор</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #1e1e2f, #2d2b55);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 16px;
+  }
+  .calc {
+    width: 100%; max-width: 340px; background: #17171f;
+    border-radius: 24px; padding: 18px;
+    box-shadow: 0 20px 50px rgba(0,0,0,.5);
+  }
+  .display {
+    background: #101018; border-radius: 16px; padding: 14px 16px;
+    margin-bottom: 14px; text-align: right; overflow: hidden;
+  }
+  .expr { color: #8a8aa3; font-size: 15px; min-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .result { color: #fff; font-size: 40px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  button {
+    border: none; border-radius: 16px; height: 62px; font-size: 22px;
+    color: #fff; background: #2a2a3a; cursor: pointer; transition: transform .08s, background .15s;
+    -webkit-tap-highlight-color: transparent; user-select: none;
+  }
+  button:active { transform: scale(.94); }
+  .fn { background: #3a3a52; color: #c7c7e0; }
+  .op { background: #ff9f43; font-weight: 600; }
+  .eq { background: #6c5ce7; font-weight: 600; }
+  .zero { grid-column: span 2; }
+</style>
+</head>
+<body>
+<div class="calc">
+  <div class="display">
+    <div class="expr" id="expr">&nbsp;</div>
+    <div class="result" id="result">0</div>
+  </div>
+  <div class="keys">
+    <button class="fn" data-action="clear">C</button>
+    <button class="fn" data-action="back">⌫</button>
+    <button class="fn" data-action="percent">%</button>
+    <button class="op" data-op="/">÷</button>
+
+    <button data-num="7">7</button>
+    <button data-num="8">8</button>
+    <button data-num="9">9</button>
+    <button class="op" data-op="*">×</button>
+
+    <button data-num="4">4</button>
+    <button data-num="5">5</button>
+    <button data-num="6">6</button>
+    <button class="op" data-op="-">−</button>
+
+    <button data-num="1">1</button>
+    <button data-num="2">2</button>
+    <button data-num="3">3</button>
+    <button class="op" data-op="+">+</button>
+
+    <button data-action="sign">±</button>
+    <button class="zero" data-num="0">0</button>
+    <button data-num=".">.</button>
+    <button class="eq" data-action="equals">=</button>
+  </div>
+</div>
+
+<script>
+  const exprEl = document.getElementById('expr');
+  const resultEl = document.getElementById('result');
+  let current = '0';
+  let stored = null;
+  let operator = null;
+  let waitingForOperand = false;
+
+  const symbols = { '+': '+', '-': '−', '*': '×', '/': '÷' };
+
+  function format(n) {
+    if (!isFinite(n)) return 'Ошибка';
+    const s = Math.abs(n) >= 1e12 ? n.toExponential(6) : String(Math.round(n * 1e10) / 1e10);
+    return s;
+  }
+
+  function update() {
+    resultEl.textContent = current === 'Ошибка' ? current : format(Number(current));
+    if (stored !== null && operator) {
+      exprEl.textContent = format(stored) + ' ' + symbols[operator];
+    } else {
+      exprEl.innerHTML = '&nbsp;';
+    }
+  }
+
+  function compute(a, b, op) {
+    if (op === '+') return a + b;
+    if (op === '-') return a - b;
+    if (op === '*') return a * b;
+    if (op === '/') return b === 0 ? Infinity : a / b;
+    return b;
+  }
+
+  function inputDigit(d) {
+    if (current === 'Ошибка') current = '0';
+    if (waitingForOperand) {
+      current = d === '.' ? '0.' : d;
+      waitingForOperand = false;
+    } else {
+      if (d === '.' && current.includes('.')) return;
+      if (current === '0' && d !== '.') current = d;
+      else if (current.length < 14) current += d;
+    }
+    update();
+  }
+
+  function chooseOp(op) {
+    if (current === 'Ошибка') return;
+    const value = Number(current);
+    if (stored !== null && operator && !waitingForOperand) {
+      const res = compute(stored, value, operator);
+      stored = isFinite(res) ? res : null;
+      current = isFinite(res) ? String(res) : 'Ошибка';
+    } else if (stored === null) {
+      stored = value;
+    }
+    operator = op;
+    waitingForOperand = true;
+    update();
+  }
+
+  function equals() {
+    if (stored === null || !operator || current === 'Ошибка') return;
+    const res = compute(stored, Number(current), operator);
+    exprEl.textContent = format(stored) + ' ' + symbols[operator] + ' ' + format(Number(current)) + ' =';
+    current = isFinite(res) ? String(res) : 'Ошибка';
+    stored = null;
+    operator = null;
+    waitingForOperand = true;
+    resultEl.textContent = current === 'Ошибка' ? current : format(Number(current));
+  }
+
+  function clearAll() {
+    current = '0'; stored = null; operator = null; waitingForOperand = false;
+    update();
+  }
+
+  function backspace() {
+    if (current === 'Ошибка') return clearAll();
+    if (waitingForOperand) return;
+    current = current.length > 1 ? current.slice(0, -1) : '0';
+    if (current === '-') current = '0';
+    update();
+  }
+
+  function percent() {
+    if (current === 'Ошибка') return;
+    current = String(Number(current) / 100);
+    update();
+  }
+
+  function toggleSign() {
+    if (current === 'Ошибка' || current === '0') return;
+    current = current.startsWith('-') ? current.slice(1) : '-' + current;
+    update();
+  }
+
+  document.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const num = btn.dataset.num;
+      const op = btn.dataset.op;
+      const action = btn.dataset.action;
+      if (num !== undefined) inputDigit(num);
+      else if (op) chooseOp(op);
+      else if (action === 'clear') clearAll();
+      else if (action === 'back') backspace();
+      else if (action === 'percent') percent();
+      else if (action === 'sign') toggleSign();
+      else if (action === 'equals') equals();
+    });
+  });
+
+  window.addEventListener('keydown', e => {
+    const k = e.key;
+    if (/^[0-9.]$/.test(k)) inputDigit(k);
+    else if (['+', '-', '*', '/'].includes(k)) chooseOp(k);
+    else if (k === 'Enter' || k === '=') { e.preventDefault(); equals(); }
+    else if (k === 'Backspace') backspace();
+    else if (k === 'Escape') clearAll();
+    else if (k === '%') percent();
+  });
+
+  update();
+</script>
+</body>
+</html>
